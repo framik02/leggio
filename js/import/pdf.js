@@ -153,5 +153,5 @@ export async function importaPdf(file, avanzamento) {
   await pdf.destroy();
 
   const titolo = (info.Title && info.Title.length > 2 && !/^untitled|microsoft word/i.test(info.Title)) ? info.Title : file.name.replace(/\.[^.]+$/, '');
-  return { titolo, autore: info.Author || '', lingua, copertina, capitoli, risorse: [] };
+  return { titolo, autore: info.Author || '', soggetto: info.Subject || '', lingua, copertina, capitoli, risorse: [] };
 }

@@ -31,6 +31,7 @@ async function instrada() {
   if (sezione === 'impostazioni') return vistaImpostazioni();
   if (sezione === 'chiedi') return (await import('./chiedi.js')).vistaChiedi(radice, schede, arg ? decodeURIComponent(arg) : '');
   if (sezione === 'mappa') return (await import('./grafo.js')).vistaMappa(radice, schede);
+  if (sezione === 'cartella' && arg) return vistaLibreria(decodeURIComponent(arg));
   return vistaLibreria();
 }
 window.addEventListener('hashchange', () => instrada().catch(mostraErrore));
@@ -69,15 +70,22 @@ function copertina(libro, cls = '') {
 }
 
 // ---------------------------------------------------------------- libreria
-let filtro = 'tutti', ordine = 'recenti', ricerca = '';
+let filtro = 'tutti', ordine = 'recenti', ricerca = '', ordineCartella = 'titolo', cartellaPrima = '';
+const perTitolo = (a, b) => a.titolo.localeCompare(b.titolo, 'it', { numeric: true });
 
-async function vistaLibreria() {
+// Senza cartella: la libreria con le cartelle in cima e i libri sciolti.
+// Con una cartella: i suoi libri divisi per argomento.
+async function vistaLibreria(cartella = '') {
   urlCopertine.forEach(u => URL.revokeObjectURL(u)); urlCopertine = [];
   const libri = await db.tutti('libri');
+  const { sistemaNoti, nomiCartelle } = await import('./collocazioni.js');
+  await sistemaNoti(libri);
+  if (cartella !== cartellaPrima) { cartellaPrima = cartella; ricerca = ''; }
+  const delPosto = cartella ? libri.filter(l => l.cartella === cartella) : libri.filter(l => !l.cartella);
   const imp = await impostazioni();
   const secOggi = await tempoOggi();
 
-  const input = h('input', { type: 'file', accept: FORMATI, multiple: true, hidden: true, onchange: e => importaFile([...e.target.files]) });
+  const input = h('input', { type: 'file', accept: FORMATI, multiple: true, hidden: true, onchange: e => importaFile([...e.target.files], cartella) });
   const inLettura = libri.filter(l => l.aperto).sort((a, b) => b.aperto - a.aperto)[0];
 
   const minOggi = Math.floor(secOggi / 60);
@@ -85,20 +93,52 @@ async function vistaLibreria() {
   const anello = h('button', { class: 'anello', title: `Obiettivo ${imp.obiettivo} minuti: tocca per le statistiche`, style: { '--p': pct }, onclick: async () => (await import('./extra.js')).apriStatistiche() },
     h('span', {}, `${minOggi}`), h('small', {}, 'min'));
 
-  const testa = h('header', { class: 'lib-testa' },
-    h('div', {},
-      h('div', { class: 'marchio' }, h('span', { class: 'marchio-segno' }), 'Leggio'),
-      h('h1', {}, 'Libreria')),
-    anello);
+  const testa = cartella
+    ? h('header', { class: 'lib-testa' },
+      h('div', {},
+        h('a', { class: 'torna', href: '#/' }, icona('indietro', 16), 'Libreria'),
+        h('h1', {}, cartella),
+        h('div', { class: 'cartella-conto' }, contaLibri(delPosto))))
+    : h('header', { class: 'lib-testa' },
+      h('div', {},
+        h('div', { class: 'marchio' }, h('span', { class: 'marchio-segno' }), 'Leggio'),
+        h('h1', {}, 'Libreria')),
+      anello);
 
-  const griglia = h('div', { class: 'griglia' });
+  // Le cartelle stanno in cima alla libreria, ciascuna con quanti libri ha e quanti sono finiti.
+  const cartelle = !cartella && nomiCartelle(libri).length ? h('section', { class: 'cartelle' },
+    nomiCartelle(libri).map(n => {
+      const dentro = libri.filter(l => l.cartella === n);
+      return h('a', { class: 'cartella-riga', href: `#/cartella/${encodeURIComponent(n)}` },
+        h('span', { class: 'cartella-segno' }, icona('cartella', 22)),
+        h('span', { class: 'cartella-testi' }, h('strong', {}, n), h('small', {}, contaLibri(dentro))),
+        icona('avanti', 18));
+    })) : null;
+
+  const griglia = h('div', { class: 'elenco-libri' });
+  const ordineQui = () => cartella ? ordineCartella : ordine;
   const disegnaGriglia = () => {
-    let el = libri.filter(l => filtro === 'tutti' || l.stato === filtro);
-    if (ricerca) { const q = ricerca.toLowerCase(); el = el.filter(l => `${l.titolo} ${l.autore}`.toLowerCase().includes(q)); }
-    el.sort(ordine === 'titolo' ? (a, b) => a.titolo.localeCompare(b.titolo)
-      : ordine === 'autore' ? (a, b) => (a.autore || '~').localeCompare(b.autore || '~')
+    // Cercando dalla libreria si trovano anche i libri dentro le cartelle.
+    let el = (ricerca && !cartella ? libri : delPosto).filter(l => filtro === 'tutti' || l.stato === filtro);
+    if (ricerca) { const q = ricerca.toLowerCase(); el = el.filter(l => `${l.titolo} ${l.autore} ${l.argomento || ''}`.toLowerCase().includes(q)); }
+    const o = ordineQui();
+    el.sort(o === 'titolo' ? perTitolo
+      : o === 'autore' ? (a, b) => (a.autore || '~').localeCompare(b.autore || '~')
         : (a, b) => (b.aperto || b.aggiunto) - (a.aperto || a.aggiunto));
-    griglia.replaceChildren(...el.map(l => h('div', { class: 'libro' },
+    if (!el.length) {
+      griglia.replaceChildren(libri.length && (delPosto.length || ricerca) ? h('p', { class: 'vuoto' }, 'Nessun libro con questi filtri.') : '');
+      return;
+    }
+    if (!cartella) { griglia.replaceChildren(h('div', { class: 'griglia' }, el.map(cartaLibro))); return; }
+    // Argomenti nell'ordine del primo libro per titolo, così i paper numerati seguono il percorso di studio.
+    const gruppi = new Map();
+    for (const l of [...el].sort(perTitolo)) { const a = l.argomento || 'Senza argomento'; if (!gruppi.has(a)) gruppi.set(a, []); }
+    for (const l of el) gruppi.get(l.argomento || 'Senza argomento').push(l);
+    griglia.replaceChildren(...[...gruppi].map(([a, ll]) => h('section', { class: 'argomento' },
+      h('h2', { class: 'argomento-titolo' }, a, h('small', {}, `${ll.length}`)),
+      h('div', { class: 'griglia' }, ll.map(cartaLibro)))));
+  };
+  const cartaLibro = l => h('div', { class: 'libro' },
       h('a', { href: `#/libro/${l.id}`, class: 'libro-cop' }, copertina(l),
         l.stato === 'finito' ? h('span', { class: 'libro-finito' }, icona('spunta', 14)) : null,
         l.progresso > 0 && l.stato !== 'finito' ? h('span', { class: 'libro-prog', style: { '--p': l.progresso } }) : null),
@@ -106,21 +146,19 @@ async function vistaLibreria() {
         h('div', { class: 'libro-testi' },
           h('div', { class: 'libro-titolo' }, l.titolo),
           h('div', { class: 'libro-autore' }, l.autore || formatoBreve(l))),
-        bottoneIcona('altro', 'Opzioni', () => schedaLibro(l), 'piccola')))));
-    if (!el.length && libri.length) griglia.replaceChildren(h('p', { class: 'vuoto' }, 'Nessun libro con questi filtri.'));
-  };
+        bottoneIcona('altro', 'Opzioni', () => schedaLibro(l), 'piccola')));
 
   const filtri = h('div', { class: 'filtri' });
   const disegnaFiltri = () => filtri.replaceChildren(
     ...[['tutti', 'Tutti'], ['in-lettura', 'In lettura'], ['da-leggere', 'Da leggere'], ['finito', 'Finiti']].map(([k, t]) =>
       h('button', { class: `pill ${filtro === k ? 'attivo' : ''}`, onclick: () => { filtro = k; disegnaFiltri(); disegnaGriglia(); } }, t)));
-  const selOrdine = h('select', { class: 'ordine', 'aria-label': 'Ordina', onchange: e => { ordine = e.target.value; disegnaGriglia(); } },
-    ...[['recenti', 'Recenti'], ['titolo', 'Titolo'], ['autore', 'Autore']].map(([k, t]) => h('option', { value: k, selected: ordine === k }, t)));
+  const selOrdine = h('select', { class: 'ordine', 'aria-label': 'Ordina', onchange: e => { if (cartella) ordineCartella = e.target.value; else ordine = e.target.value; disegnaGriglia(); } },
+    ...[['recenti', 'Recenti'], ['titolo', 'Titolo'], ['autore', 'Autore']].map(([k, t]) => h('option', { value: k, selected: ordineQui() === k }, t)));
   disegnaFiltri();
 
-  const cercaCampo = h('input', { class: 'campo cerca-lib', type: 'search', placeholder: 'Cerca titolo o autore', value: ricerca, oninput: e => { ricerca = e.target.value; disegnaGriglia(); } });
+  const cercaCampo = h('input', { class: 'campo cerca-lib', type: 'search', placeholder: cartella ? 'Cerca in questa cartella' : 'Cerca titolo o autore', value: ricerca, oninput: e => { ricerca = e.target.value; disegnaGriglia(); } });
 
-  const continua = inLettura ? h('section', { class: 'continua' },
+  const continua = inLettura && !cartella ? h('section', { class: 'continua' },
     h('a', { href: `#/libro/${inLettura.id}`, class: 'continua-cop' }, copertina(inLettura)),
     h('div', { class: 'continua-testi' },
       h('div', { class: 'occhio' }, 'Continua'),
@@ -143,12 +181,13 @@ async function vistaLibreria() {
   const avvisoRotti = nRotti ? h('div', { class: 'avviso-browser' },
     h('strong', {}, `${nRotti} elementi dell'archivio non si leggono più.`),
     h('p', {}, 'Il browser ha cancellato una parte dei dati. Toglili per rimettere in ordine la libreria.'),
-    h('button', { class: 'btn', onclick: async () => { const n = await db.ripara(); avviso(`${n} elementi tolti`); vistaLibreria(); } }, 'Togli gli elementi rovinati')) : null;
+    h('button', { class: 'btn', onclick: async () => { const n = await db.ripara(); avviso(`${n} elementi tolti`); instrada(); } }, 'Togli gli elementi rovinati')) : null;
 
   const fab = h('button', { class: 'fab', 'aria-label': 'Importa libri', onclick: () => input.click() }, icona('piu', 26));
 
   radice.replaceChildren(h('main', { class: 'vista libreria' }, testa, avvisoBrowser, avvisoRotti, continua, vuota,
-    libri.length > 1 ? h('a', { class: 'chiedi-ingresso', href: '#/chiedi' }, icona('cerca', 20), h('span', {}, 'Chiedi ai tuoi libri'), h('small', {}, 'cerca per significato')) : null,
+    libri.length > 1 && !cartella ? h('a', { class: 'chiedi-ingresso', href: '#/chiedi' }, icona('cerca', 20), h('span', {}, 'Chiedi ai tuoi libri'), h('small', {}, 'cerca per significato')) : null,
+    cartelle,
     libri.length ? h('div', { class: 'strumenti' }, h('div', { class: 'cerca-riga' }, cercaCampo, selOrdine), filtri) : null,
     libri.length ? griglia : null, input), libri.length ? fab : null, schede(''));
   disegnaGriglia();
@@ -172,13 +211,18 @@ function codaEtichetta(id) {
   try { return (JSON.parse(localStorage.getItem('leggio-coda') || '[]')).includes(id) ? 'Togli dalla coda' : 'Metti in coda'; } catch { return 'Metti in coda'; }
 }
 
+function contaLibri(ll) {
+  const finiti = ll.filter(l => l.stato === 'finito').length;
+  return `${ll.length} ${ll.length === 1 ? 'libro' : 'libri'}${finiti ? ` · ${finiti} ${finiti === 1 ? 'finito' : 'finiti'}` : ''}`;
+}
+
 function formatoBreve(l) { return (l.formato || '').toUpperCase(); }
 
-async function importaFile(files) {
+async function importaFile(files, cartella = '') {
   for (const f of files) {
     const av = avviso(`Importo ${f.name}…`, { fisso: true });
     try {
-      const l = await importa(f, p => { av.firstChild.textContent = `Importo ${f.name}… ${Math.round(p * 100)}%`; });
+      const l = await importa(f, p => { av.firstChild.textContent = `Importo ${f.name}… ${Math.round(p * 100)}%`; }, cartella);
       av.remove();
       import('./mappa.js').then(m => m.segnaImportazione()).catch(() => {});
       avviso(`Aggiunto: ${l.titolo}`, { azione: { testo: 'Apri', fn: () => { location.hash = `#/libro/${l.id}`; } } });
@@ -188,14 +232,26 @@ async function importaFile(files) {
       avviso(e.message || 'Import non riuscito', { durata: 6000 });
     }
   }
-  if (!location.hash.startsWith('#/libro')) vistaLibreria();
+  if (!location.hash.startsWith('#/libro')) instrada();
 }
 
-function schedaLibro(l) {
+async function schedaLibro(l) {
   const lingue = { it: 'Italiano', en: 'Inglese' };
   const tit = h('input', { class: 'campo', value: l.titolo });
   const aut = h('input', { class: 'campo', value: l.autore || '', placeholder: 'Autore' });
-  const salvaMeta = async () => { l.titolo = tit.value.trim() || l.titolo; l.autore = aut.value.trim(); await db.put('libri', l); };
+  // Cartella e argomento, con i nomi già usati da scegliere.
+  const { nomiCartelle, nomiArgomenti } = await import('./collocazioni.js');
+  const tutti = await db.tutti('libri');
+  const car = h('input', { class: 'campo', value: l.cartella || '', placeholder: 'Cartella, per esempio Studio', list: 'elenco-cartelle', autocapitalize: 'sentences' });
+  const arg = h('input', { class: 'campo', value: l.argomento || '', placeholder: 'Argomento dentro la cartella', list: 'elenco-argomenti', autocapitalize: 'sentences' });
+  const elencoArg = h('datalist', { id: 'elenco-argomenti' });
+  const aggiornaArg = () => elencoArg.replaceChildren(...nomiArgomenti(tutti, car.value.trim()).map(n => h('option', { value: n })));
+  car.addEventListener('input', aggiornaArg); aggiornaArg();
+  const salvaMeta = async () => {
+    l.titolo = tit.value.trim() || l.titolo; l.autore = aut.value.trim();
+    l.cartella = car.value.trim(); l.argomento = l.cartella ? arg.value.trim() : '';
+    await db.put('libri', l);
+  };
   const lavora = async (fn, msg) => {
     const av = avviso(msg, { fisso: true });
     try { const f = await fn(); av.remove(); if (f) await consegna(f); } catch (e) { av.remove(); avviso(e.message || 'Non riuscito'); }
@@ -205,6 +261,8 @@ function schedaLibro(l) {
       h('div', {}, h('div', { class: 'sl-titolo' }, l.titolo), h('div', { class: 'sl-meta' },
         `${formatoBreve(l)} · ${l.capitoli.length} capitoli · ${Math.round(l.paroleTotali / 1000)}k parole · ${minuti(l.paroleTotali / 230 * 60)} di lettura`))),
     h('div', { class: 'modulo' }, tit, aut,
+      h('div', { class: 'sl-posto' }, h('span', { class: 'sl-etichetta' }, icona('cartella', 16), 'Cartella e argomento'), car, arg,
+        h('datalist', { id: 'elenco-cartelle' }, nomiCartelle(tutti).map(n => h('option', { value: n }))), elencoArg),
       h('div', { class: 'segmenti' }, Object.entries(lingue).map(([k, v]) =>
         h('button', { class: l.lingua === k ? 'attivo' : '', onclick: async e => { l.lingua = k; await db.put('libri', l); e.target.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('attivo', b === e.target)); } }, v))),
       h('div', { class: 'segmenti' }, [['da-leggere', 'Da leggere'], ['in-lettura', 'In lettura'], ['finito', 'Finito']].map(([k, v]) =>
@@ -220,7 +278,7 @@ function schedaLibro(l) {
         if (inCoda(l.id)) { togliCoda(l.id); e.target.textContent = 'Metti in coda'; avviso('Tolto dalla coda'); }
         else { aggiungiCoda(l.id); e.target.textContent = 'Togli dalla coda'; avviso('In coda: parte quando finisce il libro che stai ascoltando'); }
       } }, codaEtichetta(l.id)),
-      h('button', { class: 'btn', onclick: async () => { f.chiudi(); (await import('./extra.js')).cercaCopertina(l, () => vistaLibreria()); } }, 'Cerca copertina')),
+      h('button', { class: 'btn', onclick: async () => { f.chiudi(); (await import('./extra.js')).cercaCopertina(l, () => instrada()); } }, 'Cerca copertina')),
     h('h3', { class: 'sl-sezione' }, 'Converti ed esporta'),
     h('div', { class: 'sl-esporta' },
       h('button', { class: 'btn', onclick: () => lavora(() => esportaEpub(l), 'Preparo l\'EPUB…') }, 'EPUB'),
@@ -230,10 +288,10 @@ function schedaLibro(l) {
     h('p', { class: 'nota' }, 'Il PDF si apre nella stampa: scegli Condividi › Salva su File.'),
     h('button', { class: 'btn pericolo largo', onclick: async () => {
       if (await conferma('Eliminare il libro?', `«${l.titolo}» sparisce da questo telefono con evidenziati e note.`, 'Elimina')) {
-        await db.eliminaLibro(l.id); f.chiudi(); avviso('Libro eliminato'); vistaLibreria();
+        await db.eliminaLibro(l.id); f.chiudi(); avviso('Libro eliminato'); instrada();
       }
     } }, icona('cestino', 18), 'Elimina')),
-  { allaChiusura: async () => { await salvaMeta(); if (!location.hash.startsWith('#/libro')) vistaLibreria(); } });
+  { allaChiusura: async () => { await salvaMeta(); if (!location.hash.startsWith('#/libro')) instrada(); } });
 }
 
 // ---------------------------------------------------------------- evidenziati
@@ -371,7 +429,7 @@ async function vistaImpostazioni() {
       h('p', { class: 'nota' }, `L’archivio di lettura resta su questo telefono. Per preparare audio, mappa e collegamenti, i testi vengono inviati al tuo repository privato GitHub e a Kaggle. ${spazio}. ${persistente ? 'Archivio protetto dalla pulizia automatica.' : 'Archivio non ancora protetto dalla pulizia automatica.'}`),
       h('p', { class: 'nota' }, `Libri nell'archivio: ${Object.keys(libri).length}. ${installata() ? 'Stai usando l\'app installata.' : 'Stai usando Leggio dentro il browser: i libri importati qui non compaiono nell\'icona sulla schermata Home, che ha un archivio separato.'}`),
       await sezioneCopia()),
-    h('p', { class: 'firma' }, 'Leggio · versione 0.14')),
+    h('p', { class: 'firma' }, 'Leggio · versione 0.15')),
   schede('impostazioni'));
 }
 

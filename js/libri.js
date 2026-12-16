@@ -1,10 +1,11 @@
 // Import dei file e conversione verso altri formati.
 import { db, nuovoId, chiediPersistenza } from './db.js';
 import { escape } from './import/comune.js';
+import { daSoggetto } from './collocazioni.js';
 
 export const FORMATI = '.epub,.pdf,.txt,.md,.markdown,.html,.htm,.xhtml,.fb2,application/epub+zip,application/pdf,text/plain';
 
-export async function importa(file, avanzamento) {
+export async function importa(file, avanzamento, cartella = '') {
   const nome = file.name.toLowerCase();
   const est = nome.split('.').pop();
   let ris;
@@ -43,6 +44,10 @@ export async function importa(file, avanzamento) {
     voce: '',
     velocita: null,
   };
+  // Cartella e argomento dal soggetto del PDF («Studio › Metodo»), altrimenti la cartella aperta.
+  const posto = daSoggetto(ris.soggetto);
+  if (posto) Object.assign(libro, posto);
+  else if (cartella) libro.cartella = cartella;
   // Su iOS un File scelto dall'utente punta a una copia temporanea: si salva il contenuto.
   const copia = new Blob([await file.arrayBuffer()], { type: file.type || 'application/octet-stream' });
   await db.salvaLibro(libro, ris.capitoli, ris.risorse, { blob: copia, nome: file.name, tipo: file.type });

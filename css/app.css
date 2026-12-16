@@ -637,3 +637,19 @@ button.anello { border: 0; cursor: pointer; font: inherit; color: inherit; }
 .echi-contesto .btn { font-family: var(--sans); margin-top: 12px; }
 .echi-salvati-ingresso { margin-bottom: 20px; }
 @media (pointer: coarse) { .eco-richiamo { position: relative; } .eco-richiamo::before { content: ''; position: absolute; inset: -9px -7px; } }
+
+/* Cartelle e argomenti (0.15) */
+.cartelle { display: grid; gap: 8px; margin-bottom: 18px; }
+.cartella-riga { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 14px; border-radius: 14px; background: var(--foglio); border: 1px solid var(--filetto-forte); box-shadow: var(--ombra); color: var(--secondario); }
+.cartella-riga:active { transform: scale(.99); }
+.cartella-segno { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--carta, #F4EFE6); color: var(--accento); flex: none; }
+.cartella-testi { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.cartella-testi strong { font-size: 16px; font-weight: 600; color: var(--inchiostro); }
+.cartella-testi small { font-size: 13px; }
+.torna { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 500; color: var(--accento); margin-bottom: 4px; }
+.cartella-conto { font-size: 13.5px; color: var(--secondario); margin-top: 4px; }
+.elenco-libri { display: grid; gap: 30px; }
+.argomento-titolo { display: flex; align-items: baseline; gap: 8px; font-family: var(--serif); font-size: 21px; font-weight: 620; margin: 0 4px 14px; padding-bottom: 8px; border-bottom: 1px solid var(--filetto-forte); }
+.argomento-titolo small { font-family: inherit; font-size: 13px; font-weight: 500; color: var(--secondario); }
+.sl-posto { display: grid; gap: 8px; }
+.sl-etichetta { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--secondario); text-transform: uppercase; letter-spacing: .05em; }
