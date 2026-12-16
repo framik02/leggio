@@ -653,3 +653,4 @@ button.anello { border: 0; cursor: pointer; font: inherit; color: inherit; }
 .argomento-titolo small { font-family: inherit; font-size: 13px; font-weight: 500; color: var(--secondario); }
 .sl-posto { display: grid; gap: 8px; }
 .sl-etichetta { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--secondario); text-transform: uppercase; letter-spacing: .05em; }
+.audio-cartella { margin-top: 12px; height: 38px; font-size: 14px; }

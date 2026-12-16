@@ -98,7 +98,8 @@ async function vistaLibreria(cartella = '') {
       h('div', {},
         h('a', { class: 'torna', href: '#/' }, icona('indietro', 16), 'Libreria'),
         h('h1', {}, cartella),
-        h('div', { class: 'cartella-conto' }, contaLibri(delPosto))))
+        h('div', { class: 'cartella-conto' }, contaLibri(delPosto)),
+        delPosto.length ? h('button', { class: 'btn audio-cartella', onclick: () => audioCartella(cartella, delPosto) }, icona('cuffie', 18), 'Audio di tutta la cartella') : null))
     : h('header', { class: 'lib-testa' },
       h('div', {},
         h('div', { class: 'marchio' }, h('span', { class: 'marchio-segno' }), 'Leggio'),
@@ -209,6 +210,35 @@ function avvisoNavigatore() {
 
 function codaEtichetta(id) {
   try { return (JSON.parse(localStorage.getItem('leggio-coda') || '[]')).includes(id) ? 'Togli dalla coda' : 'Metti in coda'; } catch { return 'Metti in coda'; }
+}
+
+// Tutti i libri della cartella in coda per l'audio, nell'ordine dei titoli, con la stessa voce.
+// La coda prepara un libro alla volta quando l'app è aperta; un lavoro fermo (per esempio la
+// quota Google finita) la blocca finché non lo si riprende.
+async function audioCartella(cartella, libriCartella) {
+  const { catalogo, nomeVoce, configurato } = await import('./audio.js');
+  const { aggiungiCoda } = await import('./ascolto.js');
+  if (!(await configurato())) { avviso('Collega prima GitHub da Impostazioni › Audio.', { durata: 6000 }); return; }
+  const voci = (await catalogo()).filter(v => v.motore === 'google' || v.motore === 'supertonic');
+  const ordinati = [...libriCartella].sort(perTitolo);
+  const pronti = new Map();
+  for (const l of ordinati) pronti.set(l.id, new Set((await db.audioLibro(l.id)).map(a => a.n)).size >= l.capitoli.length);
+  const daFare = ordinati.filter(l => !pronti.get(l.id));
+  let scelta = ordinati.find(l => /^(google|supertonic):/.test(l.voceAudio || ''))?.voceAudio || voci[0]?.id;
+  const sel = h('select', { class: 'campo', onchange: e => { scelta = e.target.value; } },
+    h('optgroup', { label: 'Google, la più naturale' }, voci.filter(v => v.motore === 'google').map(v => h('option', { value: v.id, selected: v.id === scelta }, `${nomeVoce(v.id)} · ${v.genere === 'm' ? 'maschile' : 'femminile'}`))),
+    h('optgroup', { label: 'Supertonic, senza limiti' }, voci.filter(v => v.motore === 'supertonic').map(v => h('option', { value: v.id, selected: v.id === scelta }, `${nomeVoce(v.id)} · ${v.genere === 'm' ? 'maschile' : 'femminile'}`))));
+  const f = foglio(`Audio di ${cartella}`, h('div', { class: 'modulo' },
+    h('p', { class: 'nota' }, daFare.length
+      ? `${daFare.length} ${daFare.length === 1 ? 'libro' : 'libri'} senza audio completo, dal primo «${daFare[0].titolo}». Si preparano uno alla volta, in quest'ordine, mentre Leggio è aperto. Bibliografie e tabelle si saltano.`
+      : 'Tutti i libri della cartella hanno già l\'audio.'),
+    h('p', { class: 'nota' }, 'Con Google si va avanti finché c\'è quota gratuita nel mese, poi la coda si ferma e si riprende dal 1° del mese dopo. Supertonic non ha limiti di caratteri.'),
+    sel,
+    daFare.length ? h('button', { class: 'btn primario largo', onclick: async () => {
+      for (const l of daFare) { l.voceAudio = scelta; await db.put('libri', l); aggiungiCoda(l.id); }
+      f.chiudi();
+      avviso(`In coda ${daFare.length} libri: il primo parte entro un minuto`);
+    } }, icona('cuffie', 18), `Metti in coda ${daFare.length} ${daFare.length === 1 ? 'libro' : 'libri'}`) : null));
 }
 
 function contaLibri(ll) {
