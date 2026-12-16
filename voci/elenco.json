@@ -7,7 +7,10 @@
    "it",
    "en"
   ],
-  "file": null,
+  "file": {
+   "it": "google_Aoede_it.mp3",
+   "en": "google_Aoede_en.mp3"
+  },
   "genere": "f",
   "grave": false
  },
@@ -19,7 +22,10 @@
    "it",
    "en"
   ],
-  "file": null,
+  "file": {
+   "it": "google_Kore_it.mp3",
+   "en": "google_Kore_en.mp3"
+  },
   "genere": "f",
   "grave": false
  },
@@ -31,7 +37,10 @@
    "it",
    "en"
   ],
-  "file": null,
+  "file": {
+   "it": "google_Leda_it.mp3",
+   "en": "google_Leda_en.mp3"
+  },
   "genere": "f",
   "grave": false
  },
@@ -43,7 +52,10 @@
    "it",
    "en"
   ],
-  "file": null,
+  "file": {
+   "it": "google_Zephyr_it.mp3",
+   "en": "google_Zephyr_en.mp3"
+  },
   "genere": "f",
   "grave": false
  },
@@ -55,7 +67,10 @@
    "it",
    "en"
   ],
-  "file": null,
+  "file": {
+   "it": "google_Charon_it.mp3",
+   "en": "google_Charon_en.mp3"
+  },
   "genere": "m",
   "grave": false
  },
@@ -67,7 +82,10 @@
    "it",
    "en"
   ],
-  "file": null,
+  "file": {
+   "it": "google_Fenrir_it.mp3",
+   "en": "google_Fenrir_en.mp3"
+  },
   "genere": "m",
   "grave": false
  },
@@ -79,7 +97,10 @@
    "it",
    "en"
   ],
-  "file": null,
+  "file": {
+   "it": "google_Orus_it.mp3",
+   "en": "google_Orus_en.mp3"
+  },
   "genere": "m",
   "grave": false
  },
@@ -91,7 +112,10 @@
    "it",
    "en"
   ],
-  "file": null,
+  "file": {
+   "it": "google_Puck_it.mp3",
+   "en": "google_Puck_en.mp3"
+  },
   "genere": "m",
   "grave": false
  },
