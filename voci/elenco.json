@@ -1,5 +1,101 @@
 [
  {
+  "id": "google:Aoede",
+  "motore": "google",
+  "nome": "Aoede",
+  "lingue": [
+   "it",
+   "en"
+  ],
+  "file": null,
+  "genere": "f",
+  "grave": false
+ },
+ {
+  "id": "google:Kore",
+  "motore": "google",
+  "nome": "Kore",
+  "lingue": [
+   "it",
+   "en"
+  ],
+  "file": null,
+  "genere": "f",
+  "grave": false
+ },
+ {
+  "id": "google:Leda",
+  "motore": "google",
+  "nome": "Leda",
+  "lingue": [
+   "it",
+   "en"
+  ],
+  "file": null,
+  "genere": "f",
+  "grave": false
+ },
+ {
+  "id": "google:Zephyr",
+  "motore": "google",
+  "nome": "Zephyr",
+  "lingue": [
+   "it",
+   "en"
+  ],
+  "file": null,
+  "genere": "f",
+  "grave": false
+ },
+ {
+  "id": "google:Charon",
+  "motore": "google",
+  "nome": "Charon",
+  "lingue": [
+   "it",
+   "en"
+  ],
+  "file": null,
+  "genere": "m",
+  "grave": false
+ },
+ {
+  "id": "google:Fenrir",
+  "motore": "google",
+  "nome": "Fenrir",
+  "lingue": [
+   "it",
+   "en"
+  ],
+  "file": null,
+  "genere": "m",
+  "grave": false
+ },
+ {
+  "id": "google:Orus",
+  "motore": "google",
+  "nome": "Orus",
+  "lingue": [
+   "it",
+   "en"
+  ],
+  "file": null,
+  "genere": "m",
+  "grave": false
+ },
+ {
+  "id": "google:Puck",
+  "motore": "google",
+  "nome": "Puck",
+  "lingue": [
+   "it",
+   "en"
+  ],
+  "file": null,
+  "genere": "m",
+  "grave": false
+ },
+ {
   "id": "kokoro:if_sara",
   "motore": "kokoro",
   "nome": "if_sara",

@@ -64,6 +64,7 @@ export async function apriPannelloVoci(opz) {
     const tutte = (await catalogo()).filter(v => v.lingue.includes(libro.lingua));
     if (!tutte.length) return [h('p', { class: 'nota' }, 'Il catalogo delle voci naturali non è ancora disponibile.')];
     const gruppi = [
+      ['Google Chirp 3 HD', 'Le voci più naturali, le stesse in italiano e in inglese. Si creano su GitHub con la tua chiave Google: un milione di caratteri gratis al mese, Leggio si ferma prima.', v => v.motore === 'google'],
       ['Supertonic', 'Voci nitide, le stesse in italiano e in inglese. Si creano su GitHub senza passare da Kaggle.', v => v.motore === 'supertonic'],
       ['Veloci', 'Pronte in pochi minuti anche per un libro intero.', v => v.motore === 'kokoro'],
       ['Narratori gravi', 'Voci maschili profonde, adatte a saggi e documentari. Espressive, per un libro lungo servono alcune ore.', v => v.motore === 'xtts' && v.grave],
@@ -76,7 +77,7 @@ export async function apriPannelloVoci(opz) {
         const voci = tutte.filter(filtro);
         if (!voci.length) return null;
         return h('section', { class: 'gruppo-voci' }, h('h3', {}, titolo), h('p', { class: 'nota' }, nota),
-          h('div', { class: 'elenco-voci' }, voci.map(v => rigaVoce(v.id, nomeVoce(v.id), descriviVoce(v), `voci/${typeof v.file === 'string' ? v.file : v.file[libro.lingua]}`))));
+          h('div', { class: 'elenco-voci' }, voci.map(v => rigaVoce(v.id, nomeVoce(v.id), descriviVoce(v), !v.file ? null : `voci/${typeof v.file === 'string' ? v.file : v.file[libro.lingua]}`))));
       }),
     ];
   }

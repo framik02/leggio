@@ -116,6 +116,7 @@ export function nomeVoce(id, voci = []) {
     return v.slice(3, 4).toUpperCase() + v.slice(4);
   }
   if (id.startsWith('supertonic:')) return `Supertonic ${id.slice(11)}`;
+  if (id.startsWith('google:')) return id.slice(7);
   return id.split(':')[1] || id;
 }
 export function descriviVoce(v) {
@@ -123,30 +124,89 @@ export function descriviVoce(v) {
     const sigla = v.nome.slice(0, 2);
     return `${sigla[1] === 'f' ? 'Femminile' : 'Maschile'}, accento ${ACCENTO[sigla[0]] || ''} · veloce da creare`;
   }
+  if (v.motore === 'google') return `${v.genere === 'm' ? 'Maschile' : 'Femminile'} · italiano e inglese, la più naturale`;
   if (v.motore === 'supertonic') return `${v.genere === 'm' ? (v.grave ? 'Maschile, grave' : 'Maschile') : 'Femminile'} · italiano e inglese, senza Kaggle`;
   return `${v.genere === 'm' ? (v.grave ? 'Maschile, grave' : 'Maschile') : 'Femminile'} · espressiva, più lenta da creare`;
 }
 
 // ---------------------------------------------------------------- lavori
 
-// Motore dalla voce scelta. Supertonic gira su GitHub, gli altri su Kaggle.
+// Motore dalla voce scelta. Supertonic e Google girano su GitHub, gli altri su Kaggle.
 export function motoreDi(voceId) {
-  for (const m of ['kokoro', 'xtts', 'rvc', 'supertonic']) if (voceId.startsWith(m + ':')) return m;
+  for (const m of ['kokoro', 'xtts', 'rvc', 'supertonic', 'google']) if (voceId.startsWith(m + ':')) return m;
   return 'clonata';
 }
-export const suKaggle = motore => motore !== 'supertonic';
+export const suKaggle = motore => motore !== 'supertonic' && motore !== 'google';
 
 // Stima in minuti del tempo di creazione, dalla lunghezza dell'audio.
 export function stima(parole, motore) {
   const audio = parole / 150;
-  const calcolo = motore === 'kokoro' ? audio / 40 : motore === 'supertonic' ? audio / RITMO_SUPERTONIC : audio * 0.5;
-  return { audio, attesa: calcolo + (motore === 'supertonic' ? 2 : 7) };
+  const calcolo = motore === 'kokoro' ? audio / 40 : motore === 'supertonic' ? audio / RITMO_SUPERTONIC : motore === 'google' ? audio / RITMO_GOOGLE : audio * 0.5;
+  return { audio, attesa: calcolo + (suKaggle(motore) ? 7 : 2) };
 }
+// Stima prudente per Google: quattro frasi alla volta, circa un secondo ciascuna.
+const RITMO_GOOGLE = 8;
 // Minuti di audio per minuto di calcolo su una macchina di GitHub Actions (misura del 31/10/2026).
 const RITMO_SUPERTONIC = 2;
 
+// ---------------------------------------------------------------- testo da non leggere
+// Bibliografie, tabelle e formule non si ascoltano: restano nel lettore ma non nell'audio.
+// Il lettore salta da solo le frasi senza audio, quindi la sincronia resta.
+const TITOLO_BIBLIO = /^\s*(\d+(\.\d+)*\.?\s*)?(references|bibliography|bibliografia|riferimenti( bibliografici)?|works cited|literature cited|cited literature)\s*[:.]?\s*$/i;
+const TITOLO_RIPRESA = /^\s*([Aa]ppendi(x|ces|ce)\b|APPENDI|[Ss]upplement|[A-H](\.\d+)*\.?\s+\p{Lu})/u;
+
+function pareRiferimento(t) {
+  if (!/\b(19|20)\d{2}[a-z]?\b/.test(t)) return false;
+  let segni = 0;
+  if (/\bet al\b/i.test(t)) segni++;
+  if (/\b(arxiv|doi|proceedings|proc\.|conference|journal|transactions|vol\.|pp\.|preprint|university press|association for computational|retrieved from)|https?:/i.test(t)) segni++;
+  if ((t.match(/(^|[\s,(])\p{Lu}\.(?=\s|,|-|\p{Lu})/gu) || []).length >= 2) segni++;
+  if (/^\s*\[\d+\]/.test(t)) segni++;
+  return segni >= 2;
+}
+
+function pareTabella(t) {
+  const tok = t.split(/\s+/).filter(Boolean);
+  if (tok.length < 4) return false;
+  const num = tok.filter(x => /^[([]?[-+±−]?\d+([.,]\d+)?[%)\]*]?[,;]?$/.test(x) || /^[-–—±|/=<>+*×]+$/.test(x)).length;
+  if (num / tok.length >= 0.4) return true;
+  // Formule: poche lettere rispetto ai simboli.
+  const lettere = (t.match(/\p{L}/gu) || []).length;
+  return t.length > 12 && lettere / t.length < 0.45;
+}
+
+// Citazioni nel testo: «[12, 14]» e «(Rossi et al., 2020)» non si leggono.
+function senzaCitazioni(t) {
+  return t.replace(/\s?\[\d+(?:\s*[,–-]\s*\d+)*\]/g, '')
+    .replace(/\s?\((?=[^()]{0,160}\b(19|20)\d{2}[a-z]?\b)(?=[^()]*(et al|&|\band\b|,|;))[^()]{0,160}\)/g, '')
+    .replace(/\s+([,.;:])/g, '$1');
+}
+
+// Stato che passa da un capitolo all'altro: una bibliografia può continuare nel capitolo dopo.
+export function nuovoFiltroAscolto() { return { inBiblio: false, saltate: 0 }; }
+
+export function filtraPerAscolto(frasi, stato) {
+  const tenute = [];
+  const candidati = frasi.map(f => !f[2].includes('t') && pareRiferimento(f[1]));
+  for (const [i, f] of frasi.entries()) {
+    const titolo = f[2] === 't';
+    // Nei PDF il titolo «References» spesso non è riconosciuto come titolo: basta che sia una riga da sola.
+    const corta = titolo || f[1].length < 70;
+    if (corta && TITOLO_BIBLIO.test(f[1])) { stato.inBiblio = true; stato.saltate++; continue; }
+    if (corta && stato.inBiblio && TITOLO_RIPRESA.test(f[1]) && !pareRiferimento(f[1])) stato.inBiblio = false;
+    if (stato.inBiblio) { stato.saltate++; continue; }
+    // Un riferimento isolato può essere una frase normale: si salta solo dentro un gruppo di almeno tre.
+    const gruppo = candidati[i] && ((candidati[i - 1] && candidati[i - 2]) || (candidati[i - 1] && candidati[i + 1]) || (candidati[i + 1] && candidati[i + 2]));
+    if (gruppo || (!titolo && pareTabella(f[1]))) { stato.saltate++; continue; }
+    const t = senzaCitazioni(f[1]);
+    if (!/[\p{L}\p{N}]/u.test(t)) { stato.saltate++; continue; }
+    tenute.push([f[0], t, f[2], f[3]]);
+  }
+  return tenute;
+}
+
 // Prepara il testo come lo leggerebbe il telefono: stesse frasi, stesse pause.
-async function preparaCapitolo(libroId, n, imp, regole, lingua) {
+async function preparaCapitolo(libroId, n, imp, regole, lingua, filtro) {
   const c = await db.get('capitoli', [libroId, n]);
   const div = document.createElement('div');
   div.innerHTML = c.html;
@@ -161,7 +221,15 @@ async function preparaCapitolo(libroId, n, imp, regole, lingua) {
     else if (f.fineBlocco) pausa = imp.pausaParagrafo;
     fuori.push([f.id, t, f.titolo ? 't' : (f.dialogo ? 'd' : ''), pausa]);
   }
-  return { n, titolo: c.titolo, frasi: fuori };
+  return { n, titolo: c.titolo, frasi: filtro ? filtraPerAscolto(fuori, filtro) : fuori };
+}
+
+// Testo che andrà all'audio, per controllarlo senza creare un lavoro.
+export async function testoPerAscolto(libro, capitoli) {
+  const imp = await impostazioni(); const regole = await dizionario(); const filtro = nuovoFiltroAscolto();
+  const caps = [];
+  for (const n of capitoli) caps.push(await preparaCapitolo(libro.id, n, imp, regole, libro.lingua, filtro));
+  return { capitoli: caps, saltate: filtro.saltate };
 }
 
 export async function creaLavoro(libro, voceId, capitoli, avanzamento) {
@@ -171,8 +239,9 @@ export async function creaLavoro(libro, voceId, capitoli, avanzamento) {
   const voceClonata = motore === 'clonata' ? await db.get('voci', voceId.slice(8)) : null;
   if (voceClonata?.allenata?.kernel) motore = 'allenata';
   const caps = [];
+  const filtro = nuovoFiltroAscolto();
   for (const [i, n] of capitoli.entries()) {
-    caps.push(await preparaCapitolo(libro.id, n, imp, regole, libro.lingua));
+    caps.push(await preparaCapitolo(libro.id, n, imp, regole, libro.lingua, filtro));
     avanzamento && avanzamento(0.5 * (i + 1) / capitoli.length);
   }
   const id = `${libro.id}-${Date.now().toString(36)}`;
